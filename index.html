@@ -153,4 +153,9 @@ function render(){
     }
   }
   document.getElementById("econ-list").innerHTML=LAWS.econ.map(l=>`<div class="item"><b>${l.name}</b><br><small>${l.d}</small><button class="btn" ${S.el===l.id?'disabled':''} onclick="S.el='${l.id}';render()">${S.el===l.id?'Активен':'Выбрать'}</button></div>`).join("");
-
+  document.getElementById("pol-list").innerHTML=LAWS.pol.map(l=>`<div class="item"><b>${l.name}</b><br><small>${l.d}</small><button class="btn" ${S.pl===l.id?'disabled':''} onclick="S.pl='${l.id}';render()">${S.pl===l.id?'Активен':'Выбрать'}</button></div>`).join("");
+}
+init();
+</script>
+</body>
+</html>
