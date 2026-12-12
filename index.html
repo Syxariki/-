@@ -2,54 +2,61 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<title>Frost & Empire</title>
+<title>Frost & Empire: War & Seasons</title>
 <style>
-body{background:#0f172a;color:#f1f5f9;font-family:sans-serif;padding:20px;display:flex;justify-content:center}
-.wrap{max-width:1050px;width:100%;display:grid;grid-template-columns:1fr 340px;gap:20px}
-.box{background:#1e293b;border-radius:10px;padding:18px;border:1px solid #334155}
+body{background:#0f172a;color:#f1f5f9;font-family:sans-serif;padding:15px;display:flex;justify-content:center}
+.wrap{max-width:1120px;width:100%;display:grid;grid-template-columns:1fr 350px;gap:16px}
+.box{background:#1e293b;border-radius:10px;padding:16px;border:1px solid #334155}
 .top{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
-.stats{display:flex;gap:10px;flex-wrap:wrap}
-.stat{background:#0f172a;padding:8px 12px;border-radius:6px;border:1px solid #334155;font-size:.9rem}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.stat{background:#0f172a;padding:7px 10px;border-radius:6px;border:1px solid #334155;font-size:.85rem}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
-.card{background:#334155;border-radius:8px;padding:12px;cursor:pointer;border:2px solid transparent;min-height:130px}
+.card{background:#334155;border-radius:8px;padding:11px;cursor:pointer;border:2px solid transparent;min-height:135px}
 .card.empty{opacity:.7;border-style:dashed;border-color:#64748b}
+.card.enemy{background:#451a1a;border-color:#ef4444}
 .card.sel{border-color:#f59e0b;background:#3b4963}
-.btn{background:#38bdf8;color:#0f172a;border:none;padding:9px 14px;border-radius:6px;font-weight:700;cursor:pointer;width:100%;margin-top:6px}
+.btn{background:#38bdf8;color:#0f172a;border:none;padding:8px 12px;border-radius:6px;font-weight:700;cursor:pointer;width:100%;margin-top:6px;font-size:.85rem}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .btn-warm{background:#f59e0b;width:auto}
-.item{background:#0f172a;padding:10px;border-radius:6px;margin-bottom:8px;border:1px solid #334155;font-size:.85rem}
-.log{background:#090d16;padding:10px;height:110px;overflow-y:auto;font-size:.8rem;color:#94a3b8;margin-top:12px;border-radius:6px}
+.btn-war{background:#ef4444;color:#fff}
+.btn-edit{background:#334155;color:#f1f5f9;width:auto;padding:3px 8px;margin:0 0 0 6px;font-size:.8rem}
+.item{background:#0f172a;padding:10px;border-radius:6px;margin-bottom:8px;border:1px solid #334155;font-size:.83rem}
+.log{background:#090d16;padding:10px;height:115px;overflow-y:auto;font-size:.8rem;color:#94a3b8;margin-top:12px;border-radius:6px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="box top">
     <div>
-      <h2 style="margin:0;color:#38bdf8">FROST & EMPIRE <span id="era-txt" style="color:#f59e0b;font-size:1rem"></span></h2>
+      <h2 style="margin:0;color:#38bdf8"><span id="nation-name">Северная Держава</span><button class="btn btn-edit" onclick="renameNation()">✏️</button> <span id="era-txt" style="color:#f59e0b;font-size:.95rem"></span></h2>
       <small id="sub-txt"></small>
     </div>
     <div class="stats" id="stats"></div>
-    <button class="btn btn-warm" id="turn-btn" onclick="nextTurn()" disabled>Следующий год ➔</button>
+    <button class="btn btn-warm" id="turn-btn" onclick="nextTurn()" disabled>Следующий сезон ➔</button>
   </div>
   <div class="box">
-    <div style="display:flex;justify-content:space-between">
-      <b>Карта регионов</b>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <b>Карта мира</b>
       <span id="hint" style="color:#f59e0b;font-size:.85rem">Выберите стартовый регион!</span>
     </div>
     <div class="grid" id="map"></div>
     <div id="rev-box" style="display:none;background:#b45309;padding:12px;border-radius:8px;margin-top:12px;text-align:center">
-      <b>Вся карта заселена! Доступна Промышленная Революция</b>
+      <b>100% земель освоено! Доступна Промышленная Революция</b>
       <button class="btn" style="background:#fff;margin-top:8px" onclick="revolution()">Совершить Революцию</button>
+    </div>
+    <div id="war-box" style="display:none;background:#7f1d1d;padding:12px;border-radius:8px;margin-top:12px;text-align:center;border:1px solid #ef4444">
+      <b>100% мира в Эпохе Электричества! Вы можете создать 2-е государство и начать войну</b>
+      <button class="btn btn-war" style="margin-top:8px" onclick="startSecondState()">⚔️ Создать 2-е государство и объявить войну</button>
     </div>
     <div class="log" id="log"></div>
   </div>
   <div class="box">
     <div style="display:flex;gap:8px;margin-bottom:12px">
-      <button class="btn" onclick="showTab('b')">Стройка</button>
+      <button class="btn" onclick="showTab('b')">Управление</button>
       <button class="btn" style="background:#334155;color:#fff" onclick="showTab('l')">Законы</button>
     </div>
     <div id="tab-b">
-      <h4 id="reg-title" style="margin:0 0 10px">Регион не выбран</h4>
+      <h4 style="margin:0 0 10px"><span id="reg-title">Регион не выбран</span><button class="btn btn-edit" id="ren-reg-btn" style="display:none" onclick="renameReg()">✏️</button></h4>
       <div id="controls"></div>
     </div>
     <div id="tab-l" style="display:none">
@@ -58,57 +65,101 @@ body{background:#0f172a;color:#f1f5f9;font-family:sans-serif;padding:20px;displa
     </div>
   </div>
 </div>
-  <script>
+<script>
 const ERAS={
-  1:{name:"Эпоха 1: Ремесло",b:{"Изба":{cost:{wood:20},pop:5,prod:{},d:"+5 жилья"},"Лесопилка":{cost:{wood:15},pop:0,prod:{wood:10},d:"+10 Дерева (+50% в Лесу)"},"Кузница":{cost:{wood:30},pop:0,prod:{tools:5,gold:5},d:"+5 Инстр., +5 Золота"}}},
-  2:{name:"Эпоха 2: Мануфактуры и Пар",b:{"Барак":{cost:{wood:40,tools:15},pop:18,prod:{},d:"+18 жилья"},"Угольная шахта":{cost:{wood:35,tools:20},pop:0,prod:{coal:15},d:"+15 Угля (+50% в Горах)"},"Паровая мануфактура":{cost:{wood:60,tools:30},pop:0,prod:{tools:22,gold:30,coal:-5},d:"+22 Инстр., +30 Золота (-5 Угля)"}}},
-  3:{name:"Эпоха 3: Электричество",b:{"Жилой комплекс":{cost:{tools:60,gold:120},pop:60,prod:{},d:"+60 жилья"},"Электростанция":{cost:{tools:90,gold:160},pop:0,prod:{energy:50,coal:-15},d:"+50 Энергии (-15 Угля)"},"Авто-завод":{cost:{tools:130,gold:250},pop:0,prod:{gold:120,tools:60,energy:-20},d:"+120 Золота, +60 Инстр. (-20 Энергии)"}}}
+  1:{name:"Эпоха 1: Ремесло",b:{
+    "Изба":{cost:{wood:20},pop:5,prod:{},d:"+5 жилья"},
+    "Ферма и колодец":{cost:{wood:15},pop:0,prod:{food:12,water:12},d:"+12 Еды, +12 Воды"},
+    "Лесопилка":{cost:{wood:15},pop:0,prod:{wood:12},d:"+12 Дерева (+50% в Лесу)"},
+    "Кузница":{cost:{wood:30},pop:0,prod:{tools:5,gold:5,weapons:4},d:"+5 Инстр., +5 Золота, +4 Оружия"}
+  }},
+  2:{name:"Эпоха 2: Мануфактуры и Пар",b:{
+    "Барак":{cost:{wood:40,tools:15},pop:18,prod:{},d:"+18 жилья"},
+    "Водонапорная теплица":{cost:{wood:35,tools:15},pop:0,prod:{food:35,water:35},d:"+35 Еды, +35 Воды"},
+    "Угольная шахта":{cost:{wood:35,tools:20},pop:0,prod:{coal:18},d:"+18 Угля (+50% в Горах)"},
+    "Оружейная мануфактура":{cost:{wood:60,tools:30},pop:0,prod:{tools:20,gold:25,weapons:15,coal:-5},d:"+20 Инстр., +25 Золота, +15 Оружия (-5 Угля)"}
+  }},
+  3:{name:"Эпоха 3: Электричество",b:{
+    "Жилой комплекс":{cost:{tools:60,gold:120},pop:60,prod:{},d:"+60 жилья"},
+    "Агро-комплекс":{cost:{tools:50,gold:80},pop:0,prod:{food:90,water:90,energy:-5},d:"+90 Еды, +90 Воды (-5 Энергии)"},
+    "Электростанция":{cost:{tools:90,gold:160},pop:0,prod:{energy:60,coal:-15},d:"+60 Энергии (-15 Угля)"},
+    "Военный авто-завод":{cost:{tools:130,gold:250},pop:0,prod:{gold:100,tools:50,weapons:45,energy:-20},d:"+100 Золота, +50 Инстр., +45 Оружия (-20 Энергии)"}
+  }}
 };
+const ALL_B=Object.assign({},ERAS.1.b,ERAS.2.b,ERAS.3.b);
 const LAWS={
   econ:Array.of({id:"c",name:"Общинный труд",m:1.0,u:-2,d:"Стабильность (-2% недовольства)"},{id:"m",name:"Свободный рынок",m:1.25,u:1,d:"+25% добычи, +1% недовольства"},{id:"e",name:"Эксплуатация",m:1.5,u:5,d:"+50% добычи, +5% недовольства"}),
   pol:Array.of({id:"v",name:"Народное вече",em:1.0,u:-3,d:"-3% недовольства"},{id:"a",name:"Абсолютизм",em:0.7,u:3,d:"Заселение дешевле на 30%, +3% недовольства"})
 };
-const BIOMES=Array.of({n:"Густой лес",b:"wood"},{n:"Горы",b:"coal"},{n:"Долина",b:"gold"},{n:"Тайга",b:"wood"},{n:"Холмы",b:"tools"},{n:"Степь",b:"none"},{n:"Разлом",b:"coal"},{n:"Равнина",b:"gold"},{n:"Предгорье",b:"tools"});
-const RN={wood:"Дерево",tools:"Инстр.",gold:"Золото",coal:"Уголь",energy:"Энергия"};
-let S={era:1,prest:1.0,yr:1700,pop:8,unr:10,start:false,sel:null,el:"c",pl:"v",res:{wood:50,tools:10,gold:30,coal:0,energy:0},regs:new Array()};
-function log(t){document.getElementById("log").innerHTML="<div><b>["+S.yr+"]</b> "+t+"</div>"+document.getElementById("log").innerHTML}
+const BIOMES=Array.of({n:"Густой лес",b:"wood"},{n:"Горы",b:"coal"},{n:"Долина",b:"food"},{n:"Тайга",b:"wood"},{n:"Холмы",b:"tools"},{n:"Степь",b:"food"},{n:"Разлом",b:"coal"},{n:"Равнина",b:"gold"},{n:"Предгорье",b:"tools"});
+const RN={wood:"Дерево",food:"Еда",water:"Вода",tools:"Инстр.",gold:"Золото",coal:"Уголь",weapons:"Оружие",energy:"Энергия"};
+let S={nation:"Северная Держава",enemyName:"Южный Рейх",era:1,prest:1.0,yr:1700,season:0,pop:8,unr:10,start:false,warActive:false,sel:null,el:"c",pl:"v",res:{wood:60,food:30,water:30,tools:10,gold:30,coal:0,weapons:0,energy:0},regs:new Array()};
+function log(t){let sTxt=S.season===0?"Жара":"Холод";document.getElementById("log").innerHTML="<div><b>["+S.yr+" | "+sTxt+"]</b> "+t+"</div>"+document.getElementById("log").innerHTML}
+function addRegions(count,isEnemy){
+  let startIdx=S.regs.length;
+  for(let i=0;i<count;i++){
+    let bm=BIOMES.at(Math.floor(Math.random()*BIOMES.length));
+    let def=isEnemy?Math.floor((i+1)*80):0;
+    S.regs.push({id:startIdx+i,name:(isEnemy?"Форпост ":"Регион ")+(startIdx+i+1),bm:bm,col:false,enemy:isEnemy,def:def,b:{}});
+  }
+}
 function init(){
-  S.regs=BIOMES.slice().sort(()=>Math.random()-.5).map((bm,i)=>({id:i,name:"Регион "+(i+1),bm:bm,col:false,b:{}}));
-  S.start=false;S.sel=null;document.getElementById("turn-btn").disabled=true;render();
+  S.regs=new Array();addRegions(9,false);S.start=false;S.sel=null;document.getElementById("turn-btn").disabled=true;render();
+}
+function renameNation(){
+  let n=prompt("Введите новое название вашего государства:",S.nation);
+  if(n&&n.trim()){S.nation=n.trim();render();}
+}
+function renameReg(){
+  if(S.sel===null)return;
+  let r=S.regs.at(S.sel);
+  let n=prompt("Введите новое название региона:",r.name);
+  if(n&&n.trim()){r.name=n.trim();render();}
 }
 function pick(id){
   let r=S.regs.at(id);
   if(!S.start){
-    r.col=true;
-    r.b=S.era===1?{"Изба":2,"Кузница":1}:(S.era===2?{"Барак":1,"Угольная шахта":1,"Паровая мануфактура":1}:{"Жилой комплекс":1,"Электростанция":1,"Авто-завод":1});
+    r.col=true;r.b={"Изба":2,"Кузница":1,"Ферма и колодец":1};
     S.start=true;S.sel=id;document.getElementById("turn-btn").disabled=false;
-    document.getElementById("hint").innerText="Стройте и осваивайте регионы";
-    log("Столица основана в "+r.name+" ("+r.bm.n+")");
+    document.getElementById("hint").innerText="Следите за едой, водой в жару и топливом в холод!";
+    log("Столица основана в "+r.name+". Построены 2 Избы, 1 Кузница и Ферма с колодцем.");
   }else{S.sel=id}
   render();
 }
 function nextTurn(){
-  S.yr++;
+  if(S.season===1)S.yr++;
+  S.season=1-S.season;
   let ec=LAWS.econ.find(x=>x.id===S.el),po=LAWS.pol.find(x=>x.id===S.pl);
   S.regs.forEach(r=>{
     if(!r.col)return;
-    Object.entries(r.b).forEach(entry=>{
-      let bn=entry.at(0),cnt=entry.at(1),info=ERAS[S.era].b[bn];if(!info)return;
-      Object.entries(info.prod).forEach(pEntry=>{
-        let rk=pEntry.at(0),v=pEntry.at(1);
+    for(let bn in r.b){
+      let cnt=r.b[bn],info=ALL_B[bn];if(!info)continue;
+      for(let rk in info.prod){
+        let v=info.prod[rk];
         if(v>0)S.res[rk]+=v*cnt*ec.m*S.prest*(r.bm.b===rk?1.5:1);
         else S.res[rk]=Math.max(0,S.res[rk]+v*cnt);
-      });
-    });
+      }
+    }
   });
+  let need=S.pop;
+  if(S.res.food>=need){S.res.food-=need;}
+  else{S.res.food=0;S.unr+=10;S.pop=Math.max(2,S.pop-1);log("⚠️ ГОЛОД! Не хватает еды, население сокращается!");}
+  if(S.season===0){
+    if(S.res.water>=need){S.res.water-=need;}
+    else{S.res.water=0;S.unr+=8;S.pop=Math.max(2,S.pop-1);log("☀️ ЖАРА И ЖАЖДА! Не хватает воды для населения!");}
+  }else{
+    if(S.res.coal>=need){S.res.coal-=need;}
+    else if(S.res.wood>=need){S.res.wood-=need;}
+    else{S.unr+=8;S.pop=Math.max(2,S.pop-1);log("❄️ ЛЮТЫЙ ХОЛОД! Не хватает угля и дров для обогрева!");}
+  }
   let cap=getCap();
-  if(S.pop<cap)S.pop=Math.min(cap,S.pop+Math.max(1,Math.floor(S.pop*.12)));
+  if(S.pop<cap&&S.res.food>need)S.pop=Math.min(cap,S.pop+Math.max(1,Math.floor(S.pop*.12)));
   S.unr=Math.max(0,Math.min(100,S.unr+ec.u+po.u));
-  if(S.unr>=100){log("БУНТ! Половина ресурсов разграблена!");for(let k in S.res)S.res[k]=Math.floor(S.res[k]*.5);S.unr=45}
+  if(S.unr>=100){log("🔥 БУНТ! Разъяренная толпа разграбила половину складов!");for(let k in S.res)S.res[k]=Math.floor(S.res[k]*.5);S.unr=45;}
   render();
 }
 function build(bn){
-  let r=S.regs.at(S.sel),info=ERAS[S.era].b[bn];
+  let r=S.regs.at(S.sel),info=ALL_B[bn];
   for(let k in info.cost)if(S.res[k]<info.cost[k])return;
   for(let k in info.cost)S.res[k]-=info.cost[k];
   r.b[bn]=(r.b[bn]||0)+1;log("Построено: "+bn+" ("+r.name+")");render();
@@ -120,33 +171,57 @@ function colonize(id){
   }
 }
 function revolution(){
-  S.era++;S.prest=+(S.prest+.5).toFixed(1);S.res={wood:100*S.era,tools:40*S.era,gold:80*S.era,coal:25,energy:0};S.pop=15*S.era;S.unr=15;
-  log("ПРОМЫШЛЕННАЯ РЕВОЛЮЦИЯ! Эпоха "+S.era);init();
+  S.era++;S.prest=+(S.prest+.5).toFixed(1);addRegions(3,false);
+  log("⚙️ ПРОМЫШЛЕННАЯ РЕВОЛЮЦИЯ! "+ERAS[S.era].name+". Старые постройки сохранены, открыты 3 новых региона!");render();
+}
+function startSecondState(){
+  let en=prompt("Придумайте название для 2-го вражеского государства:","Южная Империя");
+  if(en&&en.trim())S.enemyName=en.trim();
+  S.warActive=true;addRegions(6,true);
+  log("⚔️ СОЗДАНО 2-Е ГОСУДАРСТВО ("+S.enemyName+")! Началась великая война за передел мира!");render();
+}
+function attackRegion(id){
+  let r=S.regs.at(id);
+  let wCost=r.def,fCost=Math.floor(r.def*0.5);
+  if(S.res.weapons>=wCost&&S.res.food>=fCost&&S.pop>=10){
+    S.res.weapons-=wCost;S.res.food-=fCost;S.pop-=3;
+    r.enemy=false;r.col=true;r.b={"Жилой комплекс":1,"Военный авто-завод":1};
+    log("🏆 ПОБЕДА! Армия "+S.nation+" захватила "+r.name+" у государства "+S.enemyName+"!");render();
+  }
 }
 function getCap(){
-  let c=0;S.regs.forEach(r=>{if(r.col)for(let bn in r.b)if(ERAS[S.era].b[bn])c+=ERAS[S.era].b[bn].pop*r.b[bn]});return c;
+  let c=0;S.regs.forEach(r=>{if(r.col)for(let bn in r.b)if(ALL_B[bn])c+=ALL_B[bn].pop*r.b[bn]});return c;
 }
 function showTab(t){
   document.getElementById("tab-b").style.display=t==="b"?"block":"none";
   document.getElementById("tab-l").style.display=t==="l"?"block":"none";
 }
 function render(){
-  let cc=S.regs.filter(r=>r.col).length;
+  let cc=S.regs.filter(r=>r.col).length,tot=S.regs.length,enCount=S.regs.filter(r=>r.enemy).length;
+  let sBadge=S.season===0?"☀️ ЖАРА (нужна Вода)":"❄️ ХОЛОД (нужны Дрова/Уголь)";
+  document.getElementById("nation-name").innerText=S.nation;
   document.getElementById("era-txt").innerText=ERAS[S.era].name;
-  document.getElementById("sub-txt").innerText="Год: "+S.yr+" | Наследие: x"+S.prest+" | Регионы: "+cc+"/9";
+  document.getElementById("sub-txt").innerText="Год: "+S.yr+" | Сезон: "+sBadge+" | Регионы: "+cc+"/"+tot;
   let sh='<div class="stat">Люди: <b>'+S.pop+'/'+getCap()+'</b></div><div class="stat">Недов.: <b>'+S.unr+'%</b></div>';
-  for(let k in RN)if(S.res[k]>0||k==="wood"||k==="tools"||k==="gold")sh+='<div class="stat">'+RN[k]+': <b>'+Math.floor(S.res[k])+'</b></div>';
+  for(let k in RN)if(S.res[k]>0||k==="wood"||k==="food"||k==="water"||k==="gold"||k==="weapons")sh+='<div class="stat">'+RN[k]+': <b>'+Math.floor(S.res[k])+'</b></div>';
   document.getElementById("stats").innerHTML=sh;
   document.getElementById("map").innerHTML=S.regs.map(r=>{
-    let bTxt=r.col?Object.keys(r.b).map(k=>k+": "+r.b[k]).join("<br>"):"<i>Пусто</i>";
-    return '<div class="card '+(r.col?'':'empty')+' '+(S.sel===r.id?'sel':'')+'" onclick="pick('+r.id+')"><b>'+r.name+'</b><br><small style="color:#38bdf8">'+r.bm.n+'</small><div style="margin-top:8px;font-size:.8rem">'+bTxt+'</div></div>';
+    let cls=r.enemy?"enemy":(r.col?"":"empty");
+    let bTxt=r.enemy?"<b style='color:#fca5a5'>Враг: "+S.enemyName+"</b><br>Защита: "+r.def+" ед.":(r.col?Object.keys(r.b).map(k=>k+": "+r.b[k]).join("<br>"):"<i>Пусто</i>");
+    return '<div class="card '+cls+' '+(S.sel===r.id?'sel':'')+'" onclick="pick('+r.id+')"><b>'+r.name+'</b><br><small style="color:#38bdf8">'+r.bm.n+'</small><div style="margin-top:8px;font-size:.78rem">'+bTxt+'</div></div>';
   }).join("");
-  document.getElementById("rev-box").style.display=(cc===9&&S.era<3)?"block":"none";
+  document.getElementById("rev-box").style.display=(cc===tot&&S.era<3)?"block":"none";
+  document.getElementById("war-box").style.display=(cc===tot&&S.era===3&&enCount===0)?"block":"none";
   let ctrl=document.getElementById("controls");
+  document.getElementById("ren-reg-btn").style.display=S.sel!==null?"inline-block":"none";
   if(S.sel===null){ctrl.innerHTML="<small>Нажмите на регион слева</small>"}
   else{
     let r=S.regs.at(S.sel);document.getElementById("reg-title").innerText=r.name+" ("+r.bm.n+")";
-    if(!r.col){
+    if(r.enemy){
+      let wCost=r.def,fCost=Math.floor(r.def*0.5);
+      let dis=(S.res.weapons>=wCost&&S.res.food>=fCost&&S.pop>=10)?'':'disabled';
+      ctrl.innerHTML='<div class="item" style="border-color:#ef4444"><b>Вражеская территория ('+S.enemyName+')</b><br>Для штурма нужно: <b>'+wCost+' Оружия, '+fCost+' Еды</b> и от 10 жителей (потери: 3 жителя).<button class="btn btn-war" '+dis+' onclick="attackRegion('+r.id+')">⚔️ Штурмовать регион</button></div>';
+    }else if(!r.col){
       let po=LAWS.pol.find(x=>x.id===S.pl),wc=Math.floor(40*S.era*po.em),gc=Math.floor(25*S.era*po.em);
       let dis=(S.res.wood>=wc&&S.res.gold>=gc&&S.pop>=5)?'':'disabled';
       ctrl.innerHTML='<div class="item"><b>Заселить регион</b><br>Цена: '+wc+' Дерева, '+gc+' Золота (от 5 жителей)<button class="btn" '+dis+' onclick="colonize('+r.id+')">Основать поселение</button></div>';
@@ -154,15 +229,3 @@ function render(){
       ctrl.innerHTML=Object.keys(ERAS[S.era].b).map(bn=>{
         let inf=ERAS[S.era].b[bn];
         let ct=Object.keys(inf.cost).map(k=>RN[k]+": "+inf.cost[k]).join(", ");
-        let ok=Object.keys(inf.cost).every(k=>S.res[k]>=inf.cost[k])?'':'disabled';
-        return '<div class="item"><b>'+bn+'</b> ('+(r.b[bn]||0)+')<br><small>'+inf.d+' | Цена: '+ct+'</small><button class="btn" '+ok+' onclick="build(\''+bn+'\')">Построить</button></div>';
-      }).join("");
-    }
-  }
-  document.getElementById("econ-list").innerHTML=LAWS.econ.map(l=>'<div class="item"><b>'+l.name+'</b><br><small>'+l.d+'</small><button class="btn" '+(S.el===l.id?'disabled':'')+' onclick="S.el=\''+l.id+'\';render()">'+(S.el===l.id?'Активен':'Выбрать')+'</button></div>').join("");
-  document.getElementById("pol-list").innerHTML=LAWS.pol.map(l=>'<div class="item"><b>'+l.name+'</b><br><small>'+l.d+'</small><button class="btn" '+(S.pl===l.id?'disabled':'')+' onclick="S.pl=\''+l.id+'\';render()">'+(S.pl===l.id?'Активен':'Выбрать')+'</button></div>').join("");
-}
-init();
-</script>
-</body>
-</html>
