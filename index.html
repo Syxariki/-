@@ -103,19 +103,9 @@ function addRegions(count,isEnemy){
     S.regs.push({id:startIdx+i,name:(isEnemy?"Форпост ":"Регион ")+(startIdx+i+1),bm:bm,col:false,enemy:isEnemy,def:def,b:{}});
   }
 }
-function init(){
-  S.regs=new Array();addRegions(9,false);S.start=false;S.sel=null;document.getElementById("turn-btn").disabled=true;render();
-}
-function renameNation(){
-  let n=prompt("Введите новое название вашего государства:",S.nation);
-  if(n&&n.trim()){S.nation=n.trim();render();}
-}
-function renameReg(){
-  if(S.sel===null)return;
-  let r=S.regs.at(S.sel);
-  let n=prompt("Введите новое название региона:",r.name);
-  if(n&&n.trim()){r.name=n.trim();render();}
-}
+function init(){S.regs=new Array();addRegions(9,false);S.start=false;S.sel=null;document.getElementById("turn-btn").disabled=true;render();}
+function renameNation(){let n=prompt("Новое название государства:",S.nation);if(n&&n.trim()){S.nation=n.trim();render();}}
+function renameReg(){if(S.sel===null)return;let r=S.regs.at(S.sel);let n=prompt("Новое название региона:",r.name);if(n&&n.trim()){r.name=n.trim();render();}}
 function pick(id){
   let r=S.regs.at(id);
   if(!S.start){
@@ -175,14 +165,13 @@ function revolution(){
   log("⚙️ ПРОМЫШЛЕННАЯ РЕВОЛЮЦИЯ! "+ERAS[S.era].name+". Старые постройки сохранены, открыты 3 новых региона!");render();
 }
 function startSecondState(){
-  let en=prompt("Придумайте название для 2-го вражеского государства:","Южная Империя");
+  let en=prompt("Название 2-го вражеского государства:","Южная Империя");
   if(en&&en.trim())S.enemyName=en.trim();
   S.warActive=true;addRegions(6,true);
-  log("⚔️ СОЗДАНО 2-Е ГОСУДАРСТВО ("+S.enemyName+")! Началась великая война за передел мира!");render();
+  log("⚔️ СОЗДАНО 2-Е ГОСУДАРСТВО ("+S.enemyName+")! Началась великая война!");render();
 }
 function attackRegion(id){
-  let r=S.regs.at(id);
-  let wCost=r.def,fCost=Math.floor(r.def*0.5);
+  let r=S.regs.at(id),wCost=r.def,fCost=Math.floor(r.def*0.5);
   if(S.res.weapons>=wCost&&S.res.food>=fCost&&S.pop>=10){
     S.res.weapons-=wCost;S.res.food-=fCost;S.pop-=3;
     r.enemy=false;r.col=true;r.b={"Жилой комплекс":1,"Военный авто-завод":1};
@@ -218,14 +207,22 @@ function render(){
   else{
     let r=S.regs.at(S.sel);document.getElementById("reg-title").innerText=r.name+" ("+r.bm.n+")";
     if(r.enemy){
-      let wCost=r.def,fCost=Math.floor(r.def*0.5);
-      let dis=(S.res.weapons>=wCost&&S.res.food>=fCost&&S.pop>=10)?'':'disabled';
-      ctrl.innerHTML='<div class="item" style="border-color:#ef4444"><b>Вражеская территория ('+S.enemyName+')</b><br>Для штурма нужно: <b>'+wCost+' Оружия, '+fCost+' Еды</b> и от 10 жителей (потери: 3 жителя).<button class="btn btn-war" '+dis+' onclick="attackRegion('+r.id+')">⚔️ Штурмовать регион</button></div>';
+      let wCost=r.def,fCost=Math.floor(r.def*0.5),dis=(S.res.weapons>=wCost&&S.res.food>=fCost&&S.pop>=10)?'':'disabled';
+      ctrl.innerHTML='<div class="item" style="border-color:#ef4444"><b>Вражеская территория ('+S.enemyName+')</b><br>Нужно: <b>'+wCost+' Оружия, '+fCost+' Еды</b> и от 10 жителей (потери: 3 жителя).<button class="btn btn-war" '+dis+' onclick="attackRegion('+r.id+')">⚔️ Штурмовать регион</button></div>';
     }else if(!r.col){
-      let po=LAWS.pol.find(x=>x.id===S.pl),wc=Math.floor(40*S.era*po.em),gc=Math.floor(25*S.era*po.em);
-      let dis=(S.res.wood>=wc&&S.res.gold>=gc&&S.pop>=5)?'':'disabled';
+      let po=LAWS.pol.find(x=>x.id===S.pl),wc=Math.floor(40*S.era*po.em),gc=Math.floor(25*S.era*po.em),dis=(S.res.wood>=wc&&S.res.gold>=gc&&S.pop>=5)?'':'disabled';
       ctrl.innerHTML='<div class="item"><b>Заселить регион</b><br>Цена: '+wc+' Дерева, '+gc+' Золота (от 5 жителей)<button class="btn" '+dis+' onclick="colonize('+r.id+')">Основать поселение</button></div>';
     }else{
       ctrl.innerHTML=Object.keys(ERAS[S.era].b).map(bn=>{
-        let inf=ERAS[S.era].b[bn];
-        let ct=Object.keys(inf.cost).map(k=>RN[k]+": "+inf.cost[k]).join(", ");
+        let inf=ERAS[S.era].b[bn],ct=Object.keys(inf.cost).map(k=>RN[k]+": "+inf.cost[k]).join(", "),ok=Object.keys(inf.cost).every(k=>S.res[k]>=inf.cost[k])?'':'disabled';
+        return '<div class="item"><b>'+bn+'</b> ('+(r.b[bn]||0)+')<br><small>'+inf.d+' | Цена: '+ct+'</small><button class="btn" '+ok+' onclick="build(\''+bn+'\')">Построить</button></div>';
+      }).join("");
+    }
+  }
+  document.getElementById("econ-list").innerHTML=LAWS.econ.map(l=>'<div class="item"><b>'+l.name+'</b><br><small>'+l.d+'</small><button class="btn" '+(S.el===l.id?'disabled':'')+' onclick="S.el=\''+l.id+'\';render()">'+(S.el===l.id?'Активен':'Выбрать')+'</button></div>').join("");
+  document.getElementById("pol-list").innerHTML=LAWS.pol.map(l=>'<div class="item"><b>'+l.name+'</b><br><small>'+l.d+'</small><button class="btn" '+(S.pl===l.id?'disabled':'')+' onclick="S.pl=\''+l.id+'\';render()">'+(S.pl===l.id?'Активен':'Выбрать')+'</button></div>').join("");
+}
+init();
+</script>
+</body>
+</html>
