@@ -2,18 +2,19 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>3008: 3D Выживание</title>
+  <title>3008: 3D Выживание (Pure JS)</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; color: #fff; user-select: none; }
+    canvas { display: block; width: 100vw; height: 100vh; }
     #hud { position: fixed; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; pointer-events: none; z-index: 10; }
-    .panel { background: rgba(15, 15, 25, 0.8); padding: 10px 18px; border-radius: 8px; border: 1px solid #444; font-size: 16px; }
-    #crosshair { position: fixed; top: 50%; left: 50%; width: 10px; height: 10px; border: 2px solid #4ecca3; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+    .panel { background: rgba(15, 15, 25, 0.85); padding: 10px 18px; border-radius: 8px; border: 1px solid #444; font-size: 16px; }
+    #crosshair { position: fixed; top: 50%; left: 50%; width: 12px; height: 12px; border: 2px solid #4ecca3; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
     #hotbar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; }
     .slot { padding: 10px 15px; background: rgba(15, 15, 25, 0.85); border: 2px solid #444; border-radius: 8px; font-size: 14px; }
-    .slot.active { border-color: #4ecca3; background: rgba(31, 58, 51, 0.9); }
+    .slot.active { border-color: #4ecca3; background: rgba(31, 58, 51, 0.95); }
     #overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; text-align: center; cursor: pointer; }
     #overlay h1 { color: #ffd166; margin-bottom: 10px; }
-    #overlay p { color: #ccc; max-width: 500px; line-height: 1.6; }
+    #overlay p { color: #ccc; max-width: 520px; line-height: 1.6; }
   </style>
 </head>
 <body>
@@ -21,9 +22,10 @@
 <div id="overlay">
   <h1>SCP-3008: 3D (Нажми, чтобы играть)</h1>
   <p>
-    <b>WASD</b> — ходить | <b>Мышь</b> — обзор | <b>1–4</b> — выбор постройки<br>
-    <b>ЛКМ</b> — построить / собрать коробку | <b>ПКМ</b> — разобрать блок<br>
-    <b>F</b> — поесть (3 рес.) | Переживи 4 ночи и найди зелёный <b>ВЫХОД</b> на 5-й день!
+    <b>WASD</b> — ходить | <b>Мышь</b> (или стрелки ◀ ▶) — поворот<br>
+    <b>1–4</b> — выбор постройки | <b>ЛКМ</b> — построить / подобрать коробку<br>
+    <b>ПКМ</b> — разобрать блок | <b>F</b> — поесть (3 рес.)<br>
+    Переживи 4 ночи и найди зелёный <b>ВЫХОД</b> на 5-й день!
   </p>
 </div>
 
@@ -41,86 +43,112 @@
   <div class="slot" id="slot-3">[4] Шипы (7)</div>
 </div>
 
-<script type="importmap">
-  {
-    "imports": {
-      "three": "https://jsdelivr.net",
-      "three/addons/": "https://jsdelivr.net"
-    }
+<canvas id="game"></canvas>
+
+<script>
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
   }
-</script>
+  window.addEventListener('resize', resize);
+  resize();
 
-<script type="module">
-  import * as THREE from 'three';
-  import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+  // Настройки карты (0 - пусто, 1 - колонна, 2 - стена, 3 - кровать, 4 - лампа, 5 - шипы, 9 - ВЫХОД)
+  const MAP_SIZE = 32;
+  const map = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill(0));
+  const blockHp = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill(0));
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x22262e);
-  scene.fog = new THREE.Fog(0x22262e, 15, 75);
-
-  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 1.7, 0);
-
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  document.body.appendChild(renderer.domElement);
-
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-  scene.add(ambientLight);
-
-  const flashlight = new THREE.SpotLight(0xffffff, 0, 28, Math.PI / 4, 0.5, 1);
-  camera.add(flashlight);
-  camera.add(flashlight.target);
-  flashlight.target.position.set(0, 0, -1);
-  scene.add(camera);
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(120, 120),
-    new THREE.MeshStandardMaterial({ color: 0x3a3f4b })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-
-  scene.add(new THREE.GridHelper(120, 60, 0x555555, 0x2a2a2a));
-
-  const pillarGeo = new THREE.BoxGeometry(1.5, 10, 1.5);
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1d3557 });
-  for (let x = -40; x <= 40; x += 20) {
-    for (let z = -40; z <= 40; z += 20) {
-      if (x === 0 && z === 0) continue;
-      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-      pillar.position.set(x, 5, z);
-      scene.add(pillar);
+  // Границы магазина и колонны
+  for (let i = 0; i < MAP_SIZE; i++) {
+    map[0][i] = 1; map[MAP_SIZE - 1][i] = 1;
+    map[i][0] = 1; map[i][MAP_SIZE - 1] = 1;
+  }
+  for (let y = 4; y < MAP_SIZE - 4; y += 5) {
+    for (let x = 4; x < MAP_SIZE - 4; x += 5) {
+      if (x === 14 && y === 14) continue;
+      map[y][x] = 1;
     }
   }
 
-  const controls = new PointerLockControls(camera, document.body);
-  const overlay = document.getElementById('overlay');
-
-  overlay.addEventListener('click', () => controls.lock());
-  controls.addEventListener('lock', () => overlay.style.display = 'none');
-  controls.addEventListener('unlock', () => overlay.style.display = 'flex');
-
-  let player = { hp: 100, hunger: 100, wood: 30, speed: 8 };
+  let player = { x: 15.5, y: 15.5, dir: 0, hp: 100, hunger: 100, wood: 30, speed: 4.5 };
   let keys = {};
-  let buildings = [];
   let loots = [];
   let enemies = [];
-  let exitMesh = null;
+  let exitSpawned = false;
 
-  let selectedType = 'wall';
-  const BUILD_TYPES = ['wall', 'bed', 'lamp', 'spike'];
-  const COSTS = { wall: 5, bed: 10, lamp: 8, spike: 7 };
+  let selectedSlot = 0;
+  const SLOT_TYPES =;
+  const COSTS = { 2: 5, 3: 10, 4: 8, 5: 7 };
 
   let day = 1;
   let isNight = false;
   let dayTimer = 0;
-  const DAY_DURATION = 25;
+  const DAY_LENGTH = 25;
 
-  function selectSlot(index) {
-    selectedType = BUILD_TYPES[index];
-    document.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('active', i === index));
+  function selectSlot(idx) {
+    selectedSlot = idx;
+    document.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('active', i === idx));
   }
+
+  function spawnLoot(count) {
+    for (let i = 0; i < count; i++) {
+      let lx, ly;
+      do {
+        lx = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+        ly = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+      } while (map[ly][lx] !== 0);
+      loots.push({ x: lx + 0.5, y: ly + 0.5, type: Math.random() > 0.3 ? 'wood' : 'food' });
+    }
+  }
+  spawnLoot(30);
+
+  function spawnEnemies() {
+    enemies = [];
+    for (let i = 0; i < day + 2; i++) {
+      let ex, ey;
+      do {
+        ex = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+        ey = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+      } while (map[ey][ex] !== 0 || Math.hypot(ex - player.x, ey - player.y) < 8);
+      enemies.push({ x: ex + 0.5, y: ey + 0.5, hp: 35 + day * 5, speed: 2.1 + day * 0.15 });
+    }
+  }
+
+  function spawnExit() {
+    let ex, ey;
+    do {
+      ex = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+      ey = Math.floor(Math.random() * (MAP_SIZE - 2)) + 1;
+    } while (map[ey][ex] !== 0 || Math.hypot(ex - player.x, ey - player.y) < 12);
+    map[ey][ex] = 9;
+    exitSpawned = true;
+  }
+
+  // Управление
+  const overlay = document.getElementById('overlay');
+  let isPlaying = false;
+
+  overlay.addEventListener('click', () => {
+    isPlaying = true;
+    overlay.style.display = 'none';
+    if (canvas.requestPointerLock) canvas.requestPointerLock();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== canvas) {
+      isPlaying = false;
+      overlay.style.display = 'flex';
+    }
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (document.pointerLockElement === canvas) {
+      player.dir += e.movementX * 0.0025;
+    }
+  });
 
   window.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
@@ -135,122 +163,122 @@
     }
   });
   window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+  window.addEventListener('contextmenu', e => e.preventDefault());
 
-  function spawnLoot(count) {
-    for (let i = 0; i < count; i++) {
-      const isWood = Math.random() > 0.3;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 1.2, 1.2),
-        new THREE.MeshStandardMaterial({ color: isWood ? 0xd4a373 : 0xff595e })
-      );
-      mesh.position.set((Math.random() - 0.5) * 90, 0.6, (Math.random() - 0.5) * 90);
-      mesh.userData = { isLoot: true, type: isWood ? 'wood' : 'food' };
-      scene.add(mesh);
-      loots.push(mesh);
-    }
-  }
-  spawnLoot(35);
-
-  const raycaster = new THREE.Raycaster();
-  raycaster.far = 8;
-
+  // Строительство, разбор и сбор лута по клику
   window.addEventListener('mousedown', e => {
-    if (!controls.isLocked) return;
+    if (!isPlaying) return;
 
-    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-    const targets = [floor, ...buildings.map(b => b.mesh), ...loots];
-    const hits = raycaster.intersectObjects(targets, false);
-
-    if (hits.length === 0) return;
-    const hit = hits[0];
-
+    // Проверка лута прямо перед игроком
     if (e.button === 0) {
-      if (hit.object.userData.isLoot) {
-        if (hit.object.userData.type === 'wood') player.wood += 8;
-        else player.hunger = Math.min(100, player.hunger + 25);
-        scene.remove(hit.object);
-        loots = loots.filter(l => l !== hit.object);
-        return;
+      for (let i = loots.length - 1; i >= 0; i--) {
+        const l = loots[i];
+        const dist = Math.hypot(l.x - player.x, l.y - player.y);
+        const angle = Math.atan2(l.y - player.y, l.x - player.x) - player.dir;
+        const normAngle = Math.atan2(Math.sin(angle), Math.cos(angle));
+        if (dist < 2.2 && Math.abs(normAngle) < 0.35) {
+          if (l.type === 'wood') player.wood += 8;
+          else player.hunger = Math.min(100, player.hunger + 25);
+          loots.splice(i, 1);
+          return;
+        }
       }
-
-      const cost = COSTS[selectedType];
-      if (player.wood < cost) return;
-
-      const pos = hit.point.clone().add(hit.face.normal.clone().multiplyScalar(0.5));
-      const gx = Math.round(pos.x / 2) * 2;
-      const gz = Math.round(pos.z / 2) * 2;
-
-      if (buildings.some(b => b.gx === gx && b.gz === gz)) return;
-
-      let mesh, light = null;
-      if (selectedType === 'wall') {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 2), new THREE.MeshStandardMaterial({ color: 0x8d99ae }));
-        mesh.position.set(gx, 1.25, gz);
-      } else if (selectedType === 'bed') {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 2), new THREE.MeshStandardMaterial({ color: 0x4895ef }));
-        mesh.position.set(gx, 0.4, gz);
-      } else if (selectedType === 'lamp') {
-        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.6 }));
-        mesh.position.set(gx, 1, gz);
-        light = new THREE.PointLight(0xffd166, 12, 16);
-        light.position.set(gx, 2.2, gz);
-        scene.add(light);
-      } else if (selectedType === 'spike') {
-        mesh = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1, 4), new THREE.MeshStandardMaterial({ color: 0xef476f }));
-        mesh.position.set(gx, 0.5, gz);
-      }
-
-      scene.add(mesh);
-      buildings.push({ gx, gz, type: selectedType, mesh, light, hp: selectedType === 'wall' ? 80 : 40 });
-      player.wood -= cost;
     }
 
-    if (e.button === 2) {
-      const bIndex = buildings.findIndex(b => b.mesh === hit.object);
-      if (bIndex !== -1) {
-        const b = buildings[bIndex];
-        scene.remove(b.mesh);
-        if (b.light) scene.remove(b.light);
-        player.wood += Math.floor(COSTS[b.type] / 2);
-        buildings.splice(bIndex, 1);
+    // Клетка на расстоянии 1.6 шага перед взглядом
+    const tx = Math.floor(player.x + Math.cos(player.dir) * 1.6);
+    const ty = Math.floor(player.y + Math.sin(player.dir) * 1.6);
+    if (tx <= 0 || tx >= MAP_SIZE - 1 || ty <= 0 || ty >= MAP_SIZE - 1) return;
+
+    // ЛКМ — построить
+    if (e.button === 0 && map[ty][tx] === 0) {
+      const bType = SLOT_TYPES[selectedSlot];
+      const cost = COSTS[bType];
+      if (player.wood >= cost && (tx !== Math.floor(player.x) || ty !== Math.floor(player.y))) {
+        map[ty][tx] = bType;
+        blockHp[ty][tx] = bType === 2 ? 80 : 45;
+        player.wood -= cost;
       }
+    }
+
+    // ПКМ — разобрать свою постройку
+    if (e.button === 2 && map[ty][tx] >= 2 && map[ty][tx] <= 5) {
+      const oldType = map[ty][tx];
+      map[ty][tx] = 0;
+      player.wood += Math.floor(COSTS[oldType] / 2);
     }
   });
 
-  function spawnEnemies() {
-    for (let i = 0; i < day + 3; i++) {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0xf9c74f }));
-      body.position.y = 1.1;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0xffd6a5 }));
-      head.position.y = 2.55;
-      group.add(body, head);
-
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 30 + Math.random() * 20;
-      group.position.set(camera.position.x + Math.cos(angle) * dist, 0, camera.position.z + Math.sin(angle) * dist);
-      scene.add(group);
-      enemies.push({ mesh: group, hp: 35 + day * 5, speed: 3.2 + day * 0.25 });
-    }
+  function isSolid(x, y) {
+    const mx = Math.floor(x);
+    const my = Math.floor(y);
+    if (mx < 0 || mx >= MAP_SIZE || my < 0 || my >= MAP_SIZE) return true;
+    const cell = map[my][mx];
+    return cell === 1 || cell === 2 || cell === 3;
   }
 
-  function spawnExit() {
-    exitMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3, 4, 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x06d6a0, emissive: 0x06d6a0, emissiveIntensity: 0.8 })
-    );
-    exitMesh.position.set((Math.random() > 0.5 ? 1 : -1) * 45, 2, (Math.random() - 0.5) * 80);
-    const exitLight = new THREE.PointLight(0x06d6a0, 20, 25);
-    exitLight.position.copy(exitMesh.position);
-    scene.add(exitMesh, exitLight);
-  }
-
-  function isBlocked(x, z) {
-    if (Math.abs(x) > 58 || Math.abs(z) > 58) return true;
-    return buildings.some(b => (b.type === 'wall' || b.type === 'bed') && Math.abs(x - b.gx) < 1.5 && Math.abs(z - b.gz) < 1.5);
-  }
-
-  const clock = new THREE.Clock();
+  let lastTime = performance.now();
   let tickTimer = 0;
 
-  function animate() {
+  function update(dt) {
+    if (!isPlaying) return;
+
+    // Поворот стрелками (если без мыши)
+    if (keys['arrowleft']) player.dir -= 2.2 * dt;
+    if (keys['arrowright']) player.dir += 2.2 * dt;
+
+    // Движение WASD
+    let moveX = 0, moveY = 0;
+    const cos = Math.cos(player.dir), sin = Math.sin(player.dir);
+    if (keys['w'] || keys['ц'] || keys['arrowup']) { moveX += cos; moveY += sin; }
+    if (keys['s'] || keys['ы'] || keys['arrowdown']) { moveX -= cos; moveY -= sin; }
+    if (keys['a'] || keys['ф']) { moveX += sin; moveY -= cos; }
+    if (keys['d'] || keys['в']) { moveX -= sin; moveY += cos; }
+
+    const len = Math.hypot(moveX, moveY);
+    if (len > 0) {
+      moveX = (moveX / len) * player.speed * dt;
+      moveY = (moveY / len) * player.speed * dt;
+      if (!isSolid(player.x + moveX, player.y)) player.x += moveX;
+      if (!isSolid(player.x, player.y + moveY)) player.y += moveY;
+    }
+
+    // Проверка выхода (Победа)
+    const px = Math.floor(player.x), py = Math.floor(player.y);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (map[py + dy] && map[py + dy][px + dx] === 9) {
+          isPlaying = false;
+          if (document.exitPointerLock) document.exitPointerLock();
+          alert(`ПОБЕДА! Вы нашли выход из 3D-магазина на ${day}-й день!`);
+          location.reload();
+          return;
+        }
+      }
+    }
+
+    // Смена дня и ночи
+    dayTimer += dt;
+    if (dayTimer >= DAY_LENGTH) {
+      dayTimer = 0;
+      isNight = !isNight;
+      if (isNight) {
+        spawnEnemies();
+      } else {
+        day++;
+        enemies = [];
+        spawnLoot(12);
+        if (day === 5 && !exitSpawned) spawnExit();
+      }
+    }
+
+    // Голод и лечение от кровати
+    tickTimer += dt;
+    if (tickTimer >= 1) {
+      tickTimer = 0;
+      player.hunger = Math.max(0, player.hunger - 1);
+      if (player.hunger === 0) player.hp -= 2;
+
+      let nearBed = false;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
