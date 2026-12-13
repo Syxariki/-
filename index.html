@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>3008: 3D Выживание</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; color: #fff; user-select: none; }
+    #hud { position: fixed; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; pointer-events: none; z-index: 10; }
+    .panel { background: rgba(15, 15, 25, 0.8); padding: 10px 18px; border-radius: 8px; border: 1px solid #444; font-size: 16px; }
+    #crosshair { position: fixed; top: 50%; left: 50%; width: 10px; height: 10px; border: 2px solid #4ecca3; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+    #hotbar { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; }
+    .slot { padding: 10px 15px; background: rgba(15, 15, 25, 0.85); border: 2px solid #444; border-radius: 8px; font-size: 14px; }
+    .slot.active { border-color: #4ecca3; background: rgba(31, 58, 51, 0.9); }
+    #overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; text-align: center; cursor: pointer; }
+    #overlay h1 { color: #ffd166; margin-bottom: 10px; }
+    #overlay p { color: #ccc; max-width: 500px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+
+<div id="overlay">
+  <h1>SCP-3008: 3D (Нажми, чтобы играть)</h1>
+  <p>
+    <b>WASD</b> — ходить | <b>Мышь</b> — обзор | <b>1–4</b> — выбор постройки<br>
+    <b>ЛКМ</b> — построить / собрать коробку | <b>ПКМ</b> — разобрать блок<br>
+    <b>F</b> — поесть (3 рес.) | Переживи 4 ночи и найди зелёный <b>ВЫХОД</b> на 5-й день!
+  </p>
+</div>
+
+<div id="hud">
+  <div class="panel">❤️ HP: <span id="hp">100</span> | 🍖 Сытость: <span id="hunger">100</span> | 🪵 Ресурсы: <span id="wood">30</span></div>
+  <div class="panel" id="time">День 1 (☀️ Светло)</div>
+</div>
+
+<div id="crosshair"></div>
+
+<div id="hotbar">
+  <div class="slot active" id="slot-0">[1] Стена (5)</div>
+  <div class="slot" id="slot-1">[2] Кровать (10)</div>
+  <div class="slot" id="slot-2">[3] Лампа (8)</div>
+  <div class="slot" id="slot-3">[4] Шипы (7)</div>
+</div>
+
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://jsdelivr.net",
+      "three/addons/": "https://jsdelivr.net"
+    }
+  }
+</script>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x22262e);
+  scene.fog = new THREE.Fog(0x22262e, 15, 75);
+
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 1.7, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+  scene.add(ambientLight);
+
+  const flashlight = new THREE.SpotLight(0xffffff, 0, 28, Math.PI / 4, 0.5, 1);
+  camera.add(flashlight);
+  camera.add(flashlight.target);
+  flashlight.target.position.set(0, 0, -1);
+  scene.add(camera);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 120),
+    new THREE.MeshStandardMaterial({ color: 0x3a3f4b })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  scene.add(new THREE.GridHelper(120, 60, 0x555555, 0x2a2a2a));
+
+  const pillarGeo = new THREE.BoxGeometry(1.5, 10, 1.5);
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1d3557 });
+  for (let x = -40; x <= 40; x += 20) {
+    for (let z = -40; z <= 40; z += 20) {
+      if (x === 0 && z === 0) continue;
+      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      pillar.position.set(x, 5, z);
+      scene.add(pillar);
+    }
+  }
+
+  const controls = new PointerLockControls(camera, document.body);
+  const overlay = document.getElementById('overlay');
+
+  overlay.addEventListener('click', () => controls.lock());
+  controls.addEventListener('lock', () => overlay.style.display = 'none');
+  controls.addEventListener('unlock', () => overlay.style.display = 'flex');
+
+  let player = { hp: 100, hunger: 100, wood: 30, speed: 8 };
+  let keys = {};
+  let buildings = [];
+  let loots = [];
+  let enemies = [];
+  let exitMesh = null;
+
+  let selectedType = 'wall';
+  const BUILD_TYPES = ['wall', 'bed', 'lamp', 'spike'];
+  const COSTS = { wall: 5, bed: 10, lamp: 8, spike: 7 };
+
+  let day = 1;
+  let isNight = false;
+  let dayTimer = 0;
+  const DAY_DURATION = 25;
+
+  function selectSlot(index) {
+    selectedType = BUILD_TYPES[index];
+    document.querySelectorAll('.slot').forEach((el, i) => el.classList.toggle('active', i === index));
+  }
+
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === '1') selectSlot(0);
+    if (k === '2') selectSlot(1);
+    if (k === '3') selectSlot(2);
+    if (k === '4') selectSlot(3);
+    if ((k === 'f' || k === 'а') && player.wood >= 3 && player.hunger < 100) {
+      player.wood -= 3;
+      player.hunger = Math.min(100, player.hunger + 25);
+    }
+  });
+  window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+  function spawnLoot(count) {
+    for (let i = 0; i < count; i++) {
+      const isWood = Math.random() > 0.3;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 1.2, 1.2),
+        new THREE.MeshStandardMaterial({ color: isWood ? 0xd4a373 : 0xff595e })
+      );
+      mesh.position.set((Math.random() - 0.5) * 90, 0.6, (Math.random() - 0.5) * 90);
+      mesh.userData = { isLoot: true, type: isWood ? 'wood' : 'food' };
+      scene.add(mesh);
+      loots.push(mesh);
+    }
+  }
+  spawnLoot(35);
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = 8;
+
+  window.addEventListener('mousedown', e => {
+    if (!controls.isLocked) return;
+
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const targets = [floor, ...buildings.map(b => b.mesh), ...loots];
+    const hits = raycaster.intersectObjects(targets, false);
+
+    if (hits.length === 0) return;
+    const hit = hits[0];
+
+    if (e.button === 0) {
+      if (hit.object.userData.isLoot) {
+        if (hit.object.userData.type === 'wood') player.wood += 8;
+        else player.hunger = Math.min(100, player.hunger + 25);
+        scene.remove(hit.object);
+        loots = loots.filter(l => l !== hit.object);
+        return;
+      }
+
+      const cost = COSTS[selectedType];
+      if (player.wood < cost) return;
+
+      const pos = hit.point.clone().add(hit.face.normal.clone().multiplyScalar(0.5));
+      const gx = Math.round(pos.x / 2) * 2;
+      const gz = Math.round(pos.z / 2) * 2;
+
+      if (buildings.some(b => b.gx === gx && b.gz === gz)) return;
+
+      let mesh, light = null;
+      if (selectedType === 'wall') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 2), new THREE.MeshStandardMaterial({ color: 0x8d99ae }));
+        mesh.position.set(gx, 1.25, gz);
+      } else if (selectedType === 'bed') {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 0.8, 2), new THREE.MeshStandardMaterial({ color: 0x4895ef }));
+        mesh.position.set(gx, 0.4, gz);
+      } else if (selectedType === 'lamp') {
+        mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffd166, emissiveIntensity: 0.6 }));
+        mesh.position.set(gx, 1, gz);
+        light = new THREE.PointLight(0xffd166, 12, 16);
+        light.position.set(gx, 2.2, gz);
+        scene.add(light);
+      } else if (selectedType === 'spike') {
+        mesh = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1, 4), new THREE.MeshStandardMaterial({ color: 0xef476f }));
+        mesh.position.set(gx, 0.5, gz);
+      }
+
+      scene.add(mesh);
+      buildings.push({ gx, gz, type: selectedType, mesh, light, hp: selectedType === 'wall' ? 80 : 40 });
+      player.wood -= cost;
+    }
+
+    if (e.button === 2) {
+      const bIndex = buildings.findIndex(b => b.mesh === hit.object);
+      if (bIndex !== -1) {
+        const b = buildings[bIndex];
+        scene.remove(b.mesh);
+        if (b.light) scene.remove(b.light);
+        player.wood += Math.floor(COSTS[b.type] / 2);
+        buildings.splice(bIndex, 1);
+      }
+    }
+  });
+
+  function spawnEnemies() {
+    for (let i = 0; i < day + 3; i++) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0xf9c74f }));
+      body.position.y = 1.1;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshStandardMaterial({ color: 0xffd6a5 }));
+      head.position.y = 2.55;
+      group.add(body, head);
+
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 30 + Math.random() * 20;
+      group.position.set(camera.position.x + Math.cos(angle) * dist, 0, camera.position.z + Math.sin(angle) * dist);
+      scene.add(group);
+      enemies.push({ mesh: group, hp: 35 + day * 5, speed: 3.2 + day * 0.25 });
+    }
+  }
+
+  function spawnExit() {
+    exitMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3, 4, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x06d6a0, emissive: 0x06d6a0, emissiveIntensity: 0.8 })
+    );
+    exitMesh.position.set((Math.random() > 0.5 ? 1 : -1) * 45, 2, (Math.random() - 0.5) * 80);
+    const exitLight = new THREE.PointLight(0x06d6a0, 20, 25);
+    exitLight.position.copy(exitMesh.position);
+    scene.add(exitMesh, exitLight);
+  }
+
+  function isBlocked(x, z) {
+    if (Math.abs(x) > 58 || Math.abs(z) > 58) return true;
+    return buildings.some(b => (b.type === 'wall' || b.type === 'bed') && Math.abs(x - b.gx) < 1.5 && Math.abs(z - b.gz) < 1.5);
+  }
+
+  const clock = new THREE.Clock();
+  let tickTimer = 0;
+
+  function animate() {
